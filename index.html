@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#C9A000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Brauprotokoll</title>
 <style>
   :root { --gold:#C9A000; --gold-hell:#F6EDC6; --text:#222; --grau:#6b6b6b; --linie:#ddd; --rot:#b3261e; --gruen:#2e7d32; }
@@ -180,10 +183,15 @@ const jetztLokal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d
 async function gh(pfad, opt = {}) {
   const e = einst();
   if (!e.token) throw new Error("Kein Zugriffsschlüssel – bitte unter ⚙ eintragen.");
-  const r = await fetch(`https://api.github.com/repos/${e.repo}/contents/${pfad}`, {
-    ...opt, cache: "no-store",
-    headers: { "Authorization": `Bearer ${e.token}`, "Accept": "application/vnd.github+json",
-               "X-GitHub-Api-Version": "2022-11-28", ...(opt.headers || {}) } });
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/repos/${e.repo}/contents/${pfad}`, {
+      ...opt, cache: "no-store",
+      headers: { "Authorization": `Bearer ${e.token}`, "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28", ...(opt.headers || {}) } });
+  } catch {
+    throw new Error("Keine Internetverbindung. Eingaben bleiben als Entwurf auf diesem Gerät gespeichert.");
+  }
   if (r.status === 404 && (!opt.method || opt.method === "GET")) return null;
   if (!r.ok) {
     const t = await r.text();
@@ -400,6 +408,9 @@ $("btnNeu").onclick = neu;
 $("btnAktualisieren").onclick = ladeListe;
 $("btnSpeichern").onclick = speichere;
 ladeListe();
+window.addEventListener("online", () => { if (!$("seiteListe").classList.contains("versteckt")) ladeListe(); });
+if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
+  navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
 </html>
