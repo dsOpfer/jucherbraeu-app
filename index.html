@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#C9A000">
+<title>Brauprotokoll</title>
+<style>
+  :root { --gold:#C9A000; --gold-hell:#F6EDC6; --text:#222; --grau:#6b6b6b; --linie:#ddd; --rot:#b3261e; --gruen:#2e7d32; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--text); background:#faf8f2; }
+  header { position:sticky; top:0; z-index:5; background:var(--gold); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header button { background:rgba(255,255,255,.2); color:#fff; border:0; border-radius:8px; padding:8px 12px; font-size:15px; }
+  main { max-width:760px; margin:0 auto; padding:12px 12px 120px; }
+  .karte { background:#fff; border:1px solid var(--linie); border-radius:12px; padding:12px 14px; margin:10px 0; }
+  .liste button.eintrag { width:100%; text-align:left; background:#fff; border:1px solid var(--linie); border-radius:12px; padding:12px 14px; margin:6px 0; font-size:16px; }
+  .eintrag small { display:block; color:var(--grau); }
+  details { background:#fff; border:1px solid var(--linie); border-radius:12px; margin:10px 0; }
+  summary { padding:12px 14px; font-weight:600; cursor:pointer; list-style:none; display:flex; justify-content:space-between; }
+  summary::after { content:"▸"; color:var(--gold); }
+  details[open] summary::after { content:"▾"; }
+  details .inhalt { padding:0 14px 14px; }
+  .raster { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  label { display:block; font-size:13px; color:var(--grau); }
+  input, select, textarea { width:100%; font:inherit; padding:9px 10px; border:1px solid #ccc; border-radius:8px; background:#fff; margin-top:3px; }
+  textarea { min-height:70px; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--gold); border-color:var(--gold); }
+  .check { display:flex; align-items:center; gap:8px; font-size:15px; color:var(--text); }
+  .check input { width:auto; margin:0; transform:scale(1.3); }
+  .zeile { border:1px dashed var(--linie); border-radius:10px; padding:10px; margin:8px 0; position:relative; }
+  .zeile .weg { position:absolute; top:6px; right:6px; background:none; border:0; color:var(--rot); font-size:20px; }
+  .plus { background:var(--gold-hell); border:1px solid var(--gold); color:#5a4700; border-radius:8px; padding:8px 12px; font-size:15px; }
+  .hinweis { font-size:13px; color:var(--grau); margin:4px 0 0; }
+  .wert { font-weight:600; }
+  .leiste { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--linie); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:10px; justify-content:center; z-index:5; }
+  .leiste button { flex:1; max-width:360px; font-size:17px; padding:12px; border-radius:10px; border:0; }
+  .haupt { background:var(--gold); color:#fff; font-weight:600; }
+  .neben { background:#eee; color:var(--text); }
+  #status { position:fixed; left:50%; transform:translateX(-50%); bottom:84px; background:#333; color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; display:none; z-index:6; max-width:90vw; }
+  #status.fehler { background:var(--rot); }
+  #status.ok { background:var(--gruen); }
+  .versteckt { display:none !important; }
+  .klein { font-size:14px; }
+  a { color:#7a6200; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titel">Jucherbräu – Brauprotokoll</h1>
+  <button id="btnZurueck" class="versteckt" type="button">‹ Liste</button>
+  <button id="btnEinstellungen" type="button" aria-label="Einstellungen">⚙</button>
+</header>
+
+<main>
+  <!-- Einstellungen -->
+  <section id="seiteEinstellungen" class="versteckt">
+    <div class="karte">
+      <h2>Einstellungen</h2>
+      <p class="klein">Die Protokolle werden in einem <b>privaten</b> GitHub-Repository gespeichert. Dafür braucht die App
+      einen Zugriffsschlüssel (Fine-grained Token), der <b>nur</b> für dieses Repository gilt und nur auf diesem Gerät gespeichert wird.</p>
+      <label>Repository (Besitzer/Name)<input id="einRepo" autocomplete="off"></label>
+      <label>Zugriffsschlüssel (Token)<input id="einToken" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+      <label>Brauer (Vorgabe für neue Protokolle)<input id="einBrauer" autocomplete="off"></label>
+      <p class="hinweis">Token erstellen: GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.
+      Repository access: <i>Only select repositories</i> → jucherbraeu-daten. Permissions: <i>Contents: Read and write</i>.</p>
+      <p style="margin-top:14px"><button class="plus" id="btnSpeichernEinst" type="button">Speichern und verbinden</button></p>
+    </div>
+  </section>
+
+  <!-- Liste -->
+  <section id="seiteListe">
+    <div class="karte klein" id="verbindung">Noch nicht verbunden. Oben rechts ⚙ antippen.</div>
+    <div class="liste" id="liste"></div>
+  </section>
+
+  <!-- Formular -->
+  <section id="seiteFormular" class="versteckt">
+    <div class="karte klein" id="berechnet"></div>
+    <div id="formular"></div>
+  </section>
+</main>
+
+<div class="leiste" id="leisteListe">
+  <button class="neben" id="btnAktualisieren" type="button">↻ Aktualisieren</button>
+  <button class="haupt" id="btnNeu" type="button">+ Neuer Sud</button>
+</div>
+<div class="leiste versteckt" id="leisteFormular">
+  <button class="haupt" id="btnSpeichern" type="button">Auf GitHub speichern</button>
+</div>
+<div id="status"></div>
+
+<script>
+"use strict";
+const ORDNER = "brauprotokolle";
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ Aufbau des Formulars
+const SCHEMA = [
+  { k:"allgemein", titel:"Allgemein", offen:true, felder:[
+    { k:"sud", l:"Sudname", pflicht:true, hint:"z.B. Golden Ale 2026-12" },
+    { k:"bier", l:"Bier", liste:["Golden Ale","Münchner Helles","Rotbier","Spezial"] },
+    { k:"datum", l:"Brautag", t:"date" },
+    { k:"brauer", l:"Brauer" },
+    { k:"brewmeister", l:"Name in Brewmeister", hint:"genau wie dort, ohne Umlaute" },
+    { k:"rezept", l:"Rezept / Version" },
+  ]},
+  { k:"schuettung", titel:"Schüttung (Malz)", tabelle:true, felder:[
+    { k:"malz", l:"Malz" }, { k:"kg", l:"kg", t:"number" }, { k:"charge", l:"Charge / Los" },
+  ]},
+  { k:"wasser", titel:"Wasser & Maische", felder:[
+    { k:"hauptguss", l:"Hauptguss", e:"l", t:"number" },
+    { k:"nachguss", l:"Nachguss", e:"l", t:"number" },
+    { k:"maische_ph", l:"Maische-pH", t:"number" },
+    { k:"aufbereitung", l:"Aufbereitung (Säure, Salze, Sauermalz)", t:"textarea", breit:true },
+  ]},
+  { k:"maischplan", titel:"Maischplan", tabelle:true, felder:[
+    { k:"rast", l:"Rast", liste:["Einmaischen","Eiweissrast","Maltoserast","Verzuckerung","Abmaischen"] },
+    { k:"temp_soll", l:"Soll °C", t:"number" }, { k:"temp_ist", l:"Ist °C", t:"number" }, { k:"min", l:"Minuten", t:"number" },
+  ]},
+  { k:"wuerze", titel:"Würze & Kochen", felder:[
+    { k:"pfannevoll_l", l:"Pfannevoll", e:"l", t:"number" },
+    { k:"pfannevoll_p", l:"Pfannevoll Dichte", e:"°P oder SG", t:"number" },
+    { k:"kochdauer", l:"Kochdauer", e:"min", t:"number" },
+    { k:"ausschlag_l", l:"Ausschlagwürze (heiss)", e:"l", t:"number" },
+    { k:"ausschlag_p", l:"Stammwürze", e:"°P oder SG", t:"number" },
+    { k:"gaertank_l", l:"Im Gärtank", e:"l", t:"number" },
+  ]},
+  { k:"hopfen", titel:"Hopfen", tabelle:true, felder:[
+    { k:"sorte", l:"Sorte" }, { k:"g", l:"Gramm", t:"number" }, { k:"alpha", l:"Alpha %", t:"number" },
+    { k:"zeitpunkt", l:"Zeitpunkt", hint:"z.B. 60 min, Whirlpool, Stopfen" }, { k:"charge", l:"Charge" },
+  ]},
+  { k:"hefe", titel:"Hefe", felder:[
+    { k:"sorte", l:"Sorte" }, { k:"menge", l:"Menge", hint:"z.B. 2 Pack / 500 ml Brei" },
+    { k:"charge", l:"Charge" }, { k:"generation", l:"Generation", t:"number" },
+    { k:"anstelltemp", l:"Anstelltemperatur", e:"°C", t:"number" }, { k:"anstellzeit", l:"Angestellt am", t:"datetime-local" },
+  ]},
+  { k:"gaerung", titel:"Gärung (Temperatur)", tabelle:true, felder:[
+    { k:"zeit", l:"Zeitpunkt", t:"datetime-local", jetzt:true }, { k:"soll", l:"Soll °C", t:"number" },
+    { k:"ist", l:"Ist °C", t:"number" }, { k:"notiz", l:"Notiz" },
+  ]},
+  { k:"abfuellung", titel:"Abfüllung", felder:[
+    { k:"datum", l:"Datum", t:"date" }, { k:"liter", l:"Abgefüllt", e:"l", t:"number" },
+    { k:"zucker_gl", l:"Zucker Nachgärung", e:"g/l", t:"number" },
+    { k:"gebinde", l:"Gebinde", hint:"z.B. 40× 0.5 l, 2× 20 l Fass" }, { k:"mhd", l:"Haltbar bis", t:"date" },
+  ]},
+  { k:"reinigung", titel:"Reinigung & Hygiene", felder:[
+    { k:"gereinigt", l:"Anlage und Gärtank gereinigt", t:"check" },
+    { k:"desinfiziert", l:"Desinfiziert", t:"check" },
+    { k:"mittel", l:"Mittel" }, { k:"notiz", l:"Bemerkung", t:"textarea", breit:true },
+  ]},
+  { k:"verkostung", titel:"Verkostung", felder:[
+    { k:"datum", l:"Datum", t:"date" },
+    { k:"note", l:"Gesamtnote", liste:["","1 – schlecht","2","3","4","5 – sehr gut"] },
+    { k:"klarheit", l:"Klarheit" }, { k:"schaum", l:"Schaum" },
+    { k:"aroma", l:"Aroma / Geschmack", t:"textarea", breit:true },
+    { k:"fehlaromen", l:"Fehlaromen", t:"textarea", breit:true },
+    { k:"kunden", l:"Feedback Kunden", t:"textarea", breit:true },
+  ]},
+  { k:"notizen", titel:"Notizen", einzeln:true },
+];
+
+// ------------------------------------------------------------------ Hilfen
+function status(text, art = "", dauer = 3000) {
+  const s = $("status"); s.textContent = text; s.className = art; s.style.display = "block";
+  clearTimeout(status.t); if (dauer) status.t = setTimeout(() => (s.style.display = "none"), dauer);
+}
+const einst = () => ({ repo: localStorage.getItem("bp_repo") || "dsOpfer/jucherbraeu-daten",
+                       token: localStorage.getItem("bp_token") || "", brauer: localStorage.getItem("bp_brauer") || "" });
+const b64 = (s) => { let bin = ""; for (const x of new TextEncoder().encode(s)) bin += String.fromCharCode(x); return btoa(bin); };
+const unb64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
+const slug = (s) => (s || "sud").toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue")
+                     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+const zahl = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isNaN(n) ? null : n; };
+const plato = (v) => { const n = zahl(v); if (n == null) return null;
+  return (n > 0.98 && n < 1.2) ? -616.868 + 1111.14*n - 630.272*n*n + 135.997*n**3 : n; };
+const sgAusPlato = (p) => 1 + p / (258.6 - (p / 258.2) * 227.1);
+const jetztLokal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+
+async function gh(pfad, opt = {}) {
+  const e = einst();
+  if (!e.token) throw new Error("Kein Zugriffsschlüssel – bitte unter ⚙ eintragen.");
+  const r = await fetch(`https://api.github.com/repos/${e.repo}/contents/${pfad}`, {
+    ...opt, cache: "no-store",
+    headers: { "Authorization": `Bearer ${e.token}`, "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", ...(opt.headers || {}) } });
+  if (r.status === 404 && (!opt.method || opt.method === "GET")) return null;
+  if (!r.ok) {
+    const t = await r.text();
+    if (r.status === 401) throw new Error("Zugriffsschlüssel ungültig oder abgelaufen.");
+    if (r.status === 403) throw new Error("Keine Berechtigung – Token braucht 'Contents: Read and write' für dieses Repository.");
+    if (r.status === 409) throw new Error("Konflikt: Das Protokoll wurde inzwischen anderswo geändert. Bitte neu öffnen.");
+    throw new Error(`GitHub-Fehler ${r.status}: ${t.slice(0, 120)}`);
+  }
+  return r.json();
+}
+
+// ------------------------------------------------------------------ Zustand
+let aktuell = null;   // { daten, sha, pfad }
+
+function leeresProtokoll() {
+  const d = { version: 1, erstellt: new Date().toISOString() };
+  for (const s of SCHEMA) d[s.k] = s.tabelle ? [] : s.einzeln ? "" : {};
+  d.allgemein.datum = new Date().toISOString().slice(0, 10);
+  d.allgemein.brauer = einst().brauer;
+  d.maischplan = [{ rast:"Einmaischen" }, { rast:"Maltoserast" }, { rast:"Verzuckerung" }, { rast:"Abmaischen" }];
+  return d;
+}
+
+// ------------------------------------------------------------------ Seiten
+function zeige(seite) {
+  for (const s of ["seiteListe", "seiteFormular", "seiteEinstellungen"]) $(s).classList.toggle("versteckt", s !== seite);
+  $("leisteListe").classList.toggle("versteckt", seite !== "seiteListe");
+  $("leisteFormular").classList.toggle("versteckt", seite !== "seiteFormular");
+  $("btnZurueck").classList.toggle("versteckt", seite === "seiteListe");
+  window.scrollTo(0, 0);
+}
+
+async function ladeListe() {
+  const e = einst();
+  if (!e.token) { $("verbindung").textContent = "Noch nicht verbunden. Oben rechts ⚙ antippen."; $("liste").innerHTML = ""; return; }
+  $("verbindung").textContent = `Verbunden mit ${e.repo} – lade …`;
+  try {
+    const dateien = (await gh(ORDNER)) || [];
+    const json = dateien.filter((f) => f.name.endsWith(".json")).sort((a, b) => b.name.localeCompare(a.name));
+    $("verbindung").textContent = `Verbunden mit ${e.repo} · ${json.length} Protokoll(e)`;
+    $("liste").innerHTML = "";
+    for (const f of json) {
+      const m = f.name.match(/^(\d{4})(\d{2})(\d{2})_(.*)\.json$/);
+      const b = document.createElement("button");
+      b.className = "eintrag"; b.type = "button";
+      b.innerHTML = m ? `${m[4].replace(/-/g, " ")}<small>${m[3]}.${m[2]}.${m[1]}</small>` : f.name;
+      b.onclick = () => oeffne(f.path);
+      $("liste").appendChild(b);
+    }
+    if (!json.length) $("liste").innerHTML = '<p class="hinweis">Noch keine Protokolle. Mit „+ Neuer Sud" beginnen.</p>';
+  } catch (err) { $("verbindung").textContent = err.message; }
+}
+
+async function oeffne(pfad) {
+  status("Lade …", "", 0);
+  try {
+    const f = await gh(pfad);
+    let daten = JSON.parse(unb64(f.content));
+    const entwurf = localStorage.getItem("bp_entwurf_" + pfad);
+    if (entwurf) {
+      const e = JSON.parse(entwurf);
+      if ((e.geaendert || "") > (daten.geaendert || "") &&
+          confirm("Auf diesem Gerät gibt es nicht gespeicherte Änderungen an diesem Protokoll. Diese verwenden?")) daten = e;
+      else localStorage.removeItem("bp_entwurf_" + pfad);
+    }
+    for (const s of SCHEMA) if (daten[s.k] === undefined) daten[s.k] = s.tabelle ? [] : s.einzeln ? "" : {};
+    aktuell = { daten, sha: f.sha, pfad };
+    baueFormular(); zeige("seiteFormular"); status("Geöffnet", "ok", 1200);
+  } catch (err) { status(err.message, "fehler", 6000); }
+}
+
+function neu() {
+  const entwurf = localStorage.getItem("bp_entwurf_neu");
+  const daten = entwurf && confirm("Es gibt einen nicht gespeicherten Entwurf. Weiter damit?") ? JSON.parse(entwurf) : leeresProtokoll();
+  aktuell = { daten, sha: null, pfad: null };
+  baueFormular(); zeige("seiteFormular");
+}
+
+// ------------------------------------------------------------------ Formular
+function feldElement(f, obj) {
+  const wrap = document.createElement(f.t === "check" ? "div" : "label");
+  if (f.breit) wrap.style.gridColumn = "1 / -1";
+  let el;
+  if (f.t === "check") {
+    wrap.className = "check";
+    el = document.createElement("input"); el.type = "checkbox"; el.checked = !!obj[f.k];
+    el.onchange = () => { obj[f.k] = el.checked; geaendert(); };
+    wrap.append(el, document.createTextNode(f.l)); return wrap;
+  }
+  wrap.textContent = f.l + (f.e ? ` (${f.e})` : "");
+  if (f.liste) {
+    el = document.createElement("select");
+    for (const o of f.liste) { const op = document.createElement("option"); op.value = op.textContent = o; el.appendChild(op); }
+    if (obj[f.k] && !f.liste.includes(obj[f.k])) { const op = document.createElement("option"); op.value = op.textContent = obj[f.k]; el.appendChild(op); }
+  } else if (f.t === "textarea") {
+    el = document.createElement("textarea");
+  } else {
+    el = document.createElement("input");
+    el.type = f.t === "number" ? "text" : (f.t || "text");
+    if (f.t === "number") el.inputMode = "decimal";
+  }
+  el.value = obj[f.k] ?? "";
+  if (f.hint) el.placeholder = f.hint;
+  el.oninput = el.onchange = () => { obj[f.k] = el.value; geaendert(); };
+  wrap.appendChild(el);
+  return wrap;
+}
+
+function baueFormular() {
+  const d = aktuell.daten, root = $("formular");
+  root.innerHTML = "";
+  $("titel").textContent = d.allgemein.sud || "Neuer Sud";
+  for (const s of SCHEMA) {
+    const det = document.createElement("details"); det.open = !!s.offen;
+    const sum = document.createElement("summary"); sum.textContent = s.titel; det.appendChild(sum);
+    const inh = document.createElement("div"); inh.className = "inhalt"; det.appendChild(inh);
+    if (s.einzeln) {
+      const ta = document.createElement("textarea"); ta.value = d[s.k] || "";
+      ta.oninput = () => { d[s.k] = ta.value; geaendert(); }; inh.appendChild(ta);
+    } else if (s.tabelle) {
+      const box = document.createElement("div"); inh.appendChild(box);
+      const zeichne = () => {
+        box.innerHTML = "";
+        d[s.k].forEach((row, i) => {
+          const z = document.createElement("div"); z.className = "zeile";
+          const g = document.createElement("div"); g.className = "raster";
+          for (const f of s.felder) g.appendChild(feldElement(f, row));
+          const x = document.createElement("button"); x.className = "weg"; x.type = "button"; x.textContent = "×";
+          x.title = "Zeile entfernen";
+          x.onclick = () => { if (confirm("Zeile entfernen?")) { d[s.k].splice(i, 1); geaendert(); zeichne(); } };
+          z.append(x, g); box.appendChild(z);
+        });
+      };
+      zeichne();
+      const plus = document.createElement("button"); plus.className = "plus"; plus.type = "button"; plus.textContent = "+ Zeile";
+      plus.onclick = () => {
+        const row = {}; for (const f of s.felder) if (f.jetzt) row[f.k] = jetztLokal();
+        const letzte = d[s.k][d[s.k].length - 1];
+        if (s.k === "gaerung" && letzte) row.soll = letzte.soll;   // Soll-Temperatur übernehmen
+        d[s.k].push(row); geaendert(); zeichne();
+      };
+      inh.appendChild(plus);
+    } else {
+      const g = document.createElement("div"); g.className = "raster";
+      for (const f of s.felder) g.appendChild(feldElement(f, d[s.k]));
+      inh.appendChild(g);
+    }
+    root.appendChild(det);
+  }
+  berechne();
+}
+
+function berechne() {
+  const d = aktuell.daten, w = d.wuerze || {}, teile = [];
+  const kg = (d.schuettung || []).reduce((a, r) => a + (zahl(r.kg) || 0), 0);
+  const p = plato(w.ausschlag_p), l = zahl(w.ausschlag_l);
+  if (kg) teile.push(`Schüttung <span class="wert">${kg.toFixed(1)} kg</span>`);
+  if (p != null) teile.push(`Stammwürze <span class="wert">${p.toFixed(1)} °P</span>`);
+  if (kg && p && l) {
+    const sha = l * 0.96 * p * sgAusPlato(p) / kg;
+    teile.push(`Sudhausausbeute <span class="wert">${sha.toFixed(1)} %</span>`);
+  }
+  const pv = zahl(w.pfannevoll_l), min = zahl(w.kochdauer);
+  if (pv && l && min) teile.push(`Verdampfung <span class="wert">${((pv - l) / (min / 60)).toFixed(1)} l/h</span>`);
+  $("berechnet").innerHTML = teile.length ? teile.join(" · ") : "Berechnete Werte erscheinen hier (Ausbeute, Verdampfung …).";
+}
+
+function geaendert() {
+  const d = aktuell.daten;
+  d.geaendert = new Date().toISOString();
+  $("titel").textContent = d.allgemein.sud || "Neuer Sud";
+  localStorage.setItem(aktuell.pfad ? "bp_entwurf_" + aktuell.pfad : "bp_entwurf_neu", JSON.stringify(d));
+  berechne();
+}
+
+async function speichere() {
+  const d = aktuell.daten;
+  if (!d.allgemein.sud) { status("Bitte zuerst einen Sudnamen eingeben.", "fehler"); return; }
+  if (!d.allgemein.datum) { status("Bitte den Brautag eingeben.", "fehler"); return; }
+  const btn = $("btnSpeichern"); btn.disabled = true; status("Speichere …", "", 0);
+  try {
+    let pfad = aktuell.pfad;
+    if (!pfad) {
+      pfad = `${ORDNER}/${d.allgemein.datum.replace(/-/g, "")}_${slug(d.allgemein.sud)}.json`;
+      if (await gh(pfad)) throw new Error("Ein Protokoll mit diesem Datum und Namen gibt es schon.");
+    }
+    d.geaendert = new Date().toISOString();
+    const body = { message: `${aktuell.sha ? "Update" : "Neu"}: ${d.allgemein.sud}`,
+                   content: b64(JSON.stringify(d, null, 2)) };
+    if (aktuell.sha) body.sha = aktuell.sha;
+    const r = await gh(pfad, { method: "PUT", body: JSON.stringify(body) });
+    localStorage.removeItem(aktuell.pfad ? "bp_entwurf_" + aktuell.pfad : "bp_entwurf_neu");
+    aktuell.sha = r.content.sha; aktuell.pfad = pfad;
+    status("Gespeichert ✓", "ok");
+  } catch (err) { status(err.message, "fehler", 8000); }
+  finally { btn.disabled = false; }
+}
+
+// ------------------------------------------------------------------ Start
+$("btnEinstellungen").onclick = () => {
+  const e = einst(); $("einRepo").value = e.repo; $("einToken").value = e.token; $("einBrauer").value = e.brauer;
+  zeige("seiteEinstellungen");
+};
+$("btnSpeichernEinst").onclick = async () => {
+  localStorage.setItem("bp_repo", $("einRepo").value.trim());
+  localStorage.setItem("bp_token", $("einToken").value.trim());
+  localStorage.setItem("bp_brauer", $("einBrauer").value.trim());
+  zeige("seiteListe"); await ladeListe();
+};
+$("btnZurueck").onclick = () => {
+  $("titel").textContent = "Jucherbräu – Brauprotokoll"; zeige("seiteListe"); ladeListe();
+};
+$("btnNeu").onclick = neu;
+$("btnAktualisieren").onclick = ladeListe;
+$("btnSpeichern").onclick = speichere;
+ladeListe();
+</script>
+</body>
+</html>
