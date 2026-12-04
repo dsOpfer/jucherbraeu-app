@@ -68,6 +68,7 @@
       <p class="hinweis">Token erstellen: GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.
       Repository access: <i>Only select repositories</i> → jucherbraeu-daten. Permissions: <i>Contents: Read and write</i>.</p>
       <p style="margin-top:14px"><button class="plus" id="btnSpeichernEinst" type="button">Speichern und verbinden</button></p>
+      <p class="hinweis" id="offlineStatus"></p>
     </div>
   </section>
 
@@ -393,8 +394,15 @@ async function speichere() {
 // ------------------------------------------------------------------ Start
 $("btnEinstellungen").onclick = () => {
   const e = einst(); $("einRepo").value = e.repo; $("einToken").value = e.token; $("einBrauer").value = e.brauer;
-  zeige("seiteEinstellungen");
+  zeige("seiteEinstellungen"); offlineStatus();
 };
+async function offlineStatus() {
+  const el = $("offlineStatus"); let ok = false;
+  try { ok = !!navigator.serviceWorker?.controller && (await caches.keys()).some(k => k.startsWith("brauprotokoll"))
+          && !!(await caches.match("index.html")); } catch {}
+  el.innerHTML = ok ? '<b style="color:var(--gruen)">✓ Offline bereit</b> – die App startet auch ohne Internet.'
+    : '<b style="color:var(--rot)">Offline noch nicht bereit.</b> App mit Internet öffnen, schliessen und nochmals öffnen.';
+}
 $("btnSpeichernEinst").onclick = async () => {
   localStorage.setItem("bp_repo", $("einRepo").value.trim());
   localStorage.setItem("bp_token", $("einToken").value.trim());
@@ -410,7 +418,7 @@ $("btnSpeichern").onclick = speichere;
 ladeListe();
 window.addEventListener("online", () => { if (!$("seiteListe").classList.contains("versteckt")) ladeListe(); });
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 </script>
 </body>
 </html>

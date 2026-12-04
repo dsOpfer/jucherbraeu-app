@@ -1,9 +1,10 @@
 // Offline-Cache nur für die App-Dateien. Anfragen an die GitHub-API (Protokolle) werden nie gecacht.
-const CACHE = 'brauprotokoll-v1';
+const CACHE = 'brauprotokoll-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
+  // Jede Datei einzeln, damit eine fehlende Datei nicht den ganzen Offline-Cache verhindert
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))));
   self.skipWaiting();
 });
 self.addEventListener('activate', e => {
@@ -12,11 +13,15 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
-  // Sofort aus dem Cache liefern und im Hintergrund aktualisieren
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(caches.open(CACHE).then(async cache => {
-    const cached = await cache.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; }).catch(() => cached);
+    let cached = await cache.match(req, { ignoreSearch: true });
+    // Seitenaufruf (z.B. vom Startbildschirm) mit leicht anderer Adresse: trotzdem die App liefern
+    if (!cached && req.mode === 'navigate') cached = await cache.match('index.html') || await cache.match('./');
+    const net = fetch(req).then(r => { if (r.ok) cache.put(req, r.clone()); return r; })
+      .catch(() => cached || new Response('Offline – App noch nicht gespeichert. Bitte einmal mit Internet öffnen.',
+        { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
     return cached || net;
   }));
 });
