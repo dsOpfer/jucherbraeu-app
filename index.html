@@ -199,6 +199,7 @@ async function gh(pfad, opt = {}) {
     if (r.status === 401) throw new Error("Zugriffsschlüssel ungültig oder abgelaufen.");
     if (r.status === 403) throw new Error("Keine Berechtigung – Token braucht 'Contents: Read and write' für dieses Repository.");
     if (r.status === 409) throw new Error("Konflikt: Das Protokoll wurde inzwischen anderswo geändert. Bitte neu öffnen.");
+    if (r.status === 404) throw new Error(`Kein Zugriff auf ${e.repo}: Der Schlüssel ist nicht für dieses Repository freigegeben (unter „Repository access“ → jucherbraeu-daten auswählen, „Contents: Read and write“).`);
     throw new Error(`GitHub-Fehler ${r.status}: ${t.slice(0, 120)}`);
   }
   return r.json();
@@ -230,7 +231,9 @@ async function ladeListe() {
   if (!e.token) { $("verbindung").textContent = "Noch nicht verbunden. Oben rechts ⚙ antippen."; $("liste").innerHTML = ""; return; }
   $("verbindung").textContent = `Verbunden mit ${e.repo} – lade …`;
   try {
-    const dateien = (await gh(ORDNER)) || [];
+    let dateien = await gh(ORDNER);
+    if (!dateien && !(await gh(""))) throw new Error(`Kein Zugriff auf ${e.repo}: Der Schlüssel ist nicht für dieses Repository freigegeben. Unter ⚙ prüfen, und auf GitHub beim Schlüssel „Repository access“ → jucherbraeu-daten wählen.`);
+    if (!dateien) dateien = [];
     const json = dateien.filter((f) => f.name.endsWith(".json")).sort((a, b) => b.name.localeCompare(a.name));
     $("verbindung").textContent = `Verbunden mit ${e.repo} · ${json.length} Protokoll(e)`;
     $("liste").innerHTML = "";
