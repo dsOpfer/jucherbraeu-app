@@ -9,10 +9,23 @@
     "backgroundColor": "#C9A000",
     "android": {
       "package": "ch.fipsu4.brauprotokoll",
-      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#C9A000" },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#C9A000"
+      },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-sharing", "expo-status-bar"],
-    "extra": { "baseUrl": "https://jucherbraeu.app/", "color": "#C9A000" }
+    "plugins": [
+      "expo-sharing",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "baseUrl": "https://jucherbraeu.app/",
+      "color": "#C9A000",
+      "eas": {
+        "projectId": "8a80145a-d61a-40dd-bbdb-ea37234e9144"
+      }
+    },
+    "owner": "fipsu4"
   }
 }
