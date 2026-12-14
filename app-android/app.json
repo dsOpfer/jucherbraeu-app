@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Brauprotokoll",
+    "slug": "jucherbraeu-brauprotokoll",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#C9A000",
+    "android": {
+      "package": "ch.fipsu4.brauprotokoll",
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#C9A000" },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": ["expo-sharing", "expo-status-bar"],
+    "extra": { "baseUrl": "https://jucherbraeu.app/", "color": "#C9A000" }
+  }
+}

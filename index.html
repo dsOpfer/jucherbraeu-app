@@ -415,6 +415,11 @@ $("btnSpeichernEinst").onclick = async () => {
 $("btnZurueck").onclick = () => {
   $("titel").textContent = "Jucherbräu – Brauprotokoll"; zeige("seiteListe"); ladeListe();
 };
+// Zurück-Taste in der Android-App: true = von der App erledigt, false = App schliessen
+window.__rnBack = () => {
+  if (!$("btnZurueck").classList.contains("versteckt")) { $("btnZurueck").click(); return true; }
+  return false;
+};
 $("btnNeu").onclick = neu;
 $("btnAktualisieren").onclick = ladeListe;
 $("btnSpeichern").onclick = speichere;
