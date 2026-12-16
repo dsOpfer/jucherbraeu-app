@@ -46,6 +46,21 @@
   .versteckt { display:none !important; }
   .klein { font-size:14px; }
   a { color:#7a6200; }
+  .badge { display:inline-block; font-size:12px; padding:1px 7px; border-radius:10px; margin-left:6px; vertical-align:middle; background:#eee; color:var(--grau); }
+  .badge.test { background:#e8e8e8; color:#555; }
+  .badge.fertig { background:#e3f1e4; color:var(--gruen); }
+  .badge.phase { background:var(--gold-hell); color:#5a4700; }
+  .eintrag.test { opacity:.6; }
+  .erinnerung { display:block; color:#a14a00; font-size:13px; margin-top:3px; }
+  .erinnerung.ok { color:var(--gruen); }
+  #offen { border-color:#e0a050; background:#fff7ec; }
+  #offen ul { margin:4px 0 0; padding-left:20px; }
+  .feldgruppe { font-size:13px; color:var(--grau); }
+  .feldgruppe select, .feldgruppe input { color:var(--text); font-size:16px; }
+  .pf { color:#a14a00; font-weight:600; }
+  .gebinde-zeile { display:grid; grid-template-columns:90px 1fr 36px; gap:8px; align-items:end; margin:6px 0; }
+  .gebinde-zeile .weg { background:none; border:0; color:var(--rot); font-size:20px; padding-bottom:8px; }
+  .leiste .neben.fertig { background:#e3f1e4; color:var(--gruen); }
 </style>
 </head>
 <body>
@@ -80,6 +95,7 @@
 
   <!-- Formular -->
   <section id="seiteFormular" class="versteckt">
+    <div class="karte klein versteckt" id="offen"></div>
     <div class="karte klein" id="berechnet"></div>
     <div id="formular"></div>
   </section>
@@ -90,6 +106,7 @@
   <button class="haupt" id="btnNeu" type="button">+ Neuer Sud</button>
 </div>
 <div class="leiste versteckt" id="leisteFormular">
+  <button class="neben versteckt" id="btnAbschluss" type="button">Sud abschliessen</button>
   <button class="haupt" id="btnSpeichern" type="button">Auf GitHub speichern</button>
 </div>
 <div id="status"></div>
@@ -108,6 +125,7 @@ const SCHEMA = [
     { k:"brauer", l:"Brauer" },
     { k:"brewmeister", l:"Name in Brewmeister", hint:"genau wie dort, ohne Umlaute" },
     { k:"rezept", l:"Rezept / Version" },
+    { k:"test", l:"Testprotokoll (wird nicht ausgewertet)", t:"check", breit:true },
   ]},
   { k:"schuettung", titel:"Schüttung (Malz)", tabelle:true, felder:[
     { k:"malz", l:"Malz" }, { k:"kg", l:"kg", t:"number" }, { k:"charge", l:"Charge / Los" },
@@ -139,14 +157,16 @@ const SCHEMA = [
     { k:"charge", l:"Charge" }, { k:"generation", l:"Generation", t:"number" },
     { k:"anstelltemp", l:"Anstelltemperatur", e:"°C", t:"number" }, { k:"anstellzeit", l:"Angestellt am", t:"datetime-local" },
   ]},
-  { k:"gaerung", titel:"Gärung (Temperatur)", tabelle:true, felder:[
+  { k:"gaerung", titel:"Gärung (Temperatur, Dichte)", tabelle:true, plusText:"+ Messung (jetzt)", abschluss:true, felder:[
     { k:"zeit", l:"Zeitpunkt", t:"datetime-local", jetzt:true }, { k:"soll", l:"Soll °C", t:"number" },
-    { k:"ist", l:"Ist °C", t:"number" }, { k:"notiz", l:"Notiz" },
+    { k:"ist", l:"Ist °C", t:"number", abschluss:true }, { k:"dichte", l:"Dichte", e:"°P oder SG", t:"number" },
+    { k:"notiz", l:"Notiz" },
   ]},
   { k:"abfuellung", titel:"Abfüllung", felder:[
-    { k:"datum", l:"Datum", t:"date" }, { k:"liter", l:"Abgefüllt", e:"l", t:"number" },
+    { k:"datum", l:"Datum", t:"date", abschluss:true }, { k:"liter", l:"Abgefüllt", e:"l", t:"number", abschluss:true },
     { k:"zucker_gl", l:"Zucker Nachgärung", e:"g/l", t:"number" },
-    { k:"gebinde", l:"Gebinde", hint:"z.B. 40× 0.5 l, 2× 20 l Fass" }, { k:"mhd", l:"Haltbar bis", t:"date" },
+    { k:"mhd", l:"Haltbar bis", t:"date" },
+    { k:"gebinde_liste", l:"Gebinde", t:"gebinde", breit:true, abschluss:true },
   ]},
   { k:"reinigung", titel:"Reinigung & Hygiene", felder:[
     { k:"gereinigt", l:"Anlage und Gärtank gereinigt", t:"check" },
@@ -154,15 +174,23 @@ const SCHEMA = [
     { k:"mittel", l:"Mittel" }, { k:"notiz", l:"Bemerkung", t:"textarea", breit:true },
   ]},
   { k:"verkostung", titel:"Verkostung", felder:[
-    { k:"datum", l:"Datum", t:"date" },
-    { k:"note", l:"Gesamtnote", liste:["","1 – schlecht","2","3","4","5 – sehr gut"] },
-    { k:"klarheit", l:"Klarheit" }, { k:"schaum", l:"Schaum" },
+    { k:"datum", l:"Datum", t:"date", abschluss:true },
+    { k:"note", l:"Gesamtnote", liste:["","1 – schlecht","2","3","4","5 – sehr gut"], abschluss:true },
+    { k:"klarheit", l:"Klarheit", liste:["","glanzfein","klar","leicht trüb","trüb","naturtrüb (gewollt)"] },
+    { k:"schaum", l:"Schaum", liste:["","kaum","schwach","mittel","gut","sehr stabil"] },
     { k:"aroma", l:"Aroma / Geschmack", t:"textarea", breit:true },
     { k:"fehlaromen", l:"Fehlaromen", t:"textarea", breit:true },
     { k:"kunden", l:"Feedback Kunden", t:"textarea", breit:true },
   ]},
   { k:"notizen", titel:"Notizen", einzeln:true },
 ];
+
+const GEBINDE = ["0.33 l Flasche","0.5 l Flasche","0.75 l Flasche","1 l Bügelflasche","2 l Siphon","5 l Partyfass","10 l Fass","20 l Fass","30 l Fass"];
+
+// Erinnerungen (Annahmen, bei Bedarf anpassen)
+const TAGE_MESSUNG = 2;       // Gärtemperatur spätestens alle 2 Tage eintragen
+const TAGE_ABFUELLUNG = 14;   // ab 14 Tagen nach dem Brautag an die Abfüllung erinnern
+const TAGE_VERKOSTUNG = 14;   // ab 14 Tagen nach der Abfüllung an die Verkostung erinnern
 
 // ------------------------------------------------------------------ Hilfen
 function status(text, art = "", dauer = 3000) {
@@ -179,6 +207,61 @@ const zahl = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); r
 const plato = (v) => { const n = zahl(v); if (n == null) return null;
   return (n > 0.98 && n < 1.2) ? -616.868 + 1111.14*n - 630.272*n*n + 135.997*n**3 : n; };
 const sgAusPlato = (p) => 1 + p / (258.6 - (p / 258.2) * 227.1);
+const literAusGebinde = (g) => { const m = String(g || "").match(/^([\d.]+)\s*l/); return m ? parseFloat(m[1]) : null; };
+const gebindeText = (liste) => (liste || []).filter((r) => zahl(r.anzahl) && r.groesse)
+  .map((r) => `${zahl(r.anzahl)}× ${r.groesse}`).join(", ");
+const gebindeLiter = (liste) => (liste || []).reduce((a, r) => a + (zahl(r.anzahl) || 0) * (literAusGebinde(r.groesse) || 0), 0);
+const tageSeit = (v) => { if (!v) return null; const t = new Date(v.length <= 10 ? v + "T12:00" : v); return isNaN(t) ? null : (Date.now() - t) / 864e5; };
+const dmy = (v) => v ? v.slice(0, 10).split("-").reverse().join(".") : "";
+const plusTage = (v, n) => { const t = new Date(v.slice(0, 10) + "T12:00"); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); };
+// Altes Format ohne Feld "test": Name beginnt mit "Test" gilt als Test (gleiche Regel wie holen.py)
+const istTest = (d, datei = "") => d.allgemein?.test !== undefined ? !!d.allgemein.test
+  : /^test\b/i.test(d.allgemein?.sud || "") || /^\d{8}_test\b/i.test(datei.split("/").pop());
+
+// Was für den Abschluss noch fehlt (Pflichtfelder beim Abschliessen)
+function fehltFuerAbschluss(d) {
+  const f = [], ab = d.abfuellung || {}, v = d.verkostung || {};
+  if (!(d.gaerung || []).some((r) => zahl(r.ist) != null)) f.push(["gaerung", "Gärung: mindestens eine Temperatur-Messung"]);
+  if (!ab.datum) f.push(["abfuellung", "Abfüllung: Datum"]);
+  if (zahl(ab.liter) == null) f.push(["abfuellung", "Abfüllung: abgefüllte Menge (l)"]);
+  if (!gebindeText(ab.gebinde_liste) && !ab.gebinde) f.push(["abfuellung", "Abfüllung: Gebinde (Anzahl und Grösse)"]);
+  if (!v.datum) f.push(["verkostung", "Verkostung: Datum"]);
+  if (!v.note) f.push(["verkostung", "Verkostung: Gesamtnote"]);
+  return f;
+}
+
+// Erinnerungen je nach Phase des Suds: [[Abschnitt, Text], …]
+function erinnerungen(d, datei = "") {
+  if (istTest(d, datei) || d.abgeschlossen) return [];
+  const e = [], ab = d.abfuellung || {}, v = d.verkostung || {};
+  const brau = tageSeit(d.allgemein?.datum);
+  if (!ab.datum) {
+    const zeiten = (d.gaerung || []).map((r) => r.zeit).filter(Boolean).sort();
+    const letzte = zeiten.length ? tageSeit(zeiten[zeiten.length - 1]) : null;
+    if (letzte == null) e.push(["gaerung", "Gärung: noch keine Temperatur eingetragen"]);
+    else if (letzte >= TAGE_MESSUNG) e.push(["gaerung", `Gärung: letzte Messung vor ${Math.floor(letzte)} Tagen`]);
+    if (brau != null && brau >= TAGE_ABFUELLUNG) e.push(["abfuellung", `Abfüllung fällig? Brautag vor ${Math.floor(brau)} Tagen`]);
+    return e;
+  }
+  if (zahl(ab.liter) == null || (!gebindeText(ab.gebinde_liste) && !ab.gebinde))
+    e.push(["abfuellung", "Abfüllung: Menge oder Gebinde fehlt"]);
+  if (!v.note) {
+    const seit = tageSeit(ab.datum);
+    if (seit != null && seit >= TAGE_VERKOSTUNG) e.push(["verkostung", "Verkostung fällig"]);
+    else e.push(["verkostung", `Verkostung ab ${dmy(plusTage(ab.datum, TAGE_VERKOSTUNG))}`]);
+  }
+  if (!fehltFuerAbschluss(d).length) e.push(["", "Alles erfasst – bereit zum Abschliessen"]);
+  return e;
+}
+
+function phase(d, datei = "") {
+  if (istTest(d, datei)) return ["test", "Test"];
+  if (d.abgeschlossen) return ["fertig", "Abgeschlossen"];
+  if (!d.abfuellung?.datum) return ["phase", "Gärung"];
+  if (!d.verkostung?.note) return ["phase", "Reifung / Verkostung"];
+  return ["phase", "Abschluss offen"];
+}
+
 const jetztLokal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
 async function gh(pfad, opt = {}) {
@@ -237,16 +320,43 @@ async function ladeListe() {
     const json = dateien.filter((f) => f.name.endsWith(".json")).sort((a, b) => b.name.localeCompare(a.name));
     $("verbindung").textContent = `Verbunden mit ${e.repo} · ${json.length} Protokoll(e)`;
     $("liste").innerHTML = "";
-    for (const f of json) {
+    const knoepfe = json.map((f) => {
       const m = f.name.match(/^(\d{4})(\d{2})(\d{2})_(.*)\.json$/);
       const b = document.createElement("button");
       b.className = "eintrag"; b.type = "button";
-      b.innerHTML = m ? `${m[4].replace(/-/g, " ")}<small>${m[3]}.${m[2]}.${m[1]}</small>` : f.name;
+      b.innerHTML = m ? `${esc(m[4].replace(/-/g, " "))}<small>${m[3]}.${m[2]}.${m[1]}</small>` : esc(f.name);
       b.onclick = () => oeffne(f.path);
       $("liste").appendChild(b);
-    }
+      return b;
+    });
     if (!json.length) $("liste").innerHTML = '<p class="hinweis">Noch keine Protokolle. Mit „+ Neuer Sud" beginnen.</p>';
+    // Inhalte nachladen (nur geänderte Dateien, sonst aus dem Gerätespeicher), dann Phase und Erinnerungen anzeigen
+    await Promise.all(json.map(async (f, i) => {
+      try { zeigeStand(knoepfe[i], f, await inhalt(f)); } catch {}
+    }));
   } catch (err) { $("verbindung").textContent = err.message; }
+}
+
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]);
+
+async function inhalt(f) {
+  const key = "bp_inhalt_" + f.path;
+  try { const c = JSON.parse(localStorage.getItem(key) || "null"); if (c && c.sha === f.sha) return c.daten; } catch {}
+  const r = await gh(f.path);
+  const daten = JSON.parse(unb64(r.content));
+  try { localStorage.setItem(key, JSON.stringify({ sha: f.sha, daten })); } catch {}
+  return daten;
+}
+
+function zeigeStand(b, f, d) {
+  const [art, text] = phase(d, f.path);
+  const m = f.name.match(/^(\d{4})(\d{2})(\d{2})_/);
+  const name = d.allgemein?.sud || f.name;
+  const er = erinnerungen(d, f.path);
+  b.classList.toggle("test", art === "test");
+  b.innerHTML = `${esc(name)}<span class="badge ${art}">${text}</span>` +
+    `<small>${m ? `${m[3]}.${m[2]}.${m[1]}` : ""}${d.allgemein?.bier ? " · " + esc(d.allgemein.bier) : ""}</small>` +
+    er.map(([k, t]) => `<span class="erinnerung${k ? "" : " ok"}">${k ? "⏰ " : "✓ "}${esc(t)}</span>`).join("");
 }
 
 async function oeffne(pfad) {
@@ -263,6 +373,7 @@ async function oeffne(pfad) {
     }
     for (const s of SCHEMA) if (daten[s.k] === undefined) daten[s.k] = s.tabelle ? [] : s.einzeln ? "" : {};
     aktuell = { daten, sha: f.sha, pfad };
+    if (!entwurf) try { localStorage.setItem("bp_inhalt_" + pfad, JSON.stringify({ sha: f.sha, daten })); } catch {}
     baueFormular(); zeige("seiteFormular"); status("Geöffnet", "ok", 1200);
   } catch (err) { status(err.message, "fehler", 6000); }
 }
@@ -276,7 +387,7 @@ function neu() {
 
 // ------------------------------------------------------------------ Formular
 function feldElement(f, obj) {
-  const wrap = document.createElement(f.t === "check" ? "div" : "label");
+  const wrap = document.createElement(f.t === "check" || f.t === "gebinde" ? "div" : "label");
   if (f.breit) wrap.style.gridColumn = "1 / -1";
   let el;
   if (f.t === "check") {
@@ -286,6 +397,8 @@ function feldElement(f, obj) {
     wrap.append(el, document.createTextNode(f.l)); return wrap;
   }
   wrap.textContent = f.l + (f.e ? ` (${f.e})` : "");
+  if (f.abschluss) { const st = document.createElement("span"); st.className = "pf"; st.textContent = " *"; wrap.appendChild(st); }
+  if (f.t === "gebinde") { wrap.className = "feldgruppe"; return gebindeElement(f, obj, wrap); }
   if (f.liste) {
     el = document.createElement("select");
     for (const o of f.liste) { const op = document.createElement("option"); op.value = op.textContent = o; el.appendChild(op); }
@@ -304,12 +417,73 @@ function feldElement(f, obj) {
   return wrap;
 }
 
+// Gebinde als Liste "Anzahl × Grösse"; Text und Liter werden daraus berechnet
+function gebindeElement(f, obj, wrap) {
+  if (!Array.isArray(obj[f.k])) obj[f.k] = [];
+  const liste = obj[f.k], box = document.createElement("div"), info = document.createElement("p");
+  info.className = "hinweis";
+  let letzteSumme = gebindeLiter(liste);
+  // früherer Freitext (vor der Gebinde-Liste) bleibt erhalten, bis eine Liste erfasst ist
+  const alt = !liste.length && obj.gebinde ? obj.gebinde : "";
+  const aktualisiere = (start = false) => {
+    const text = gebindeText(liste), summe = gebindeLiter(liste);
+    obj.gebinde = text || alt;
+    // Abgefüllte Liter automatisch setzen, solange nicht von Hand etwas anderes eingetragen wurde
+    if (!start && summe && (zahl(obj.liter) == null || Math.abs(zahl(obj.liter) - letzteSumme) < 0.01)) {
+      obj.liter = String(Math.round(summe * 100) / 100);
+      const feld = $("feld_abfuellung_liter"); if (feld) feld.value = obj.liter;
+    }
+    letzteSumme = summe;
+    info.textContent = summe ? `Total ${summe.toFixed(1)} l – ${text}` : (alt ? `Bisher: ${alt}` : "");
+  };
+  const zeichne = () => {
+    box.innerHTML = "";
+    liste.forEach((row, i) => {
+      const z = document.createElement("div"); z.className = "gebinde-zeile";
+      const a = document.createElement("input"); a.type = "text"; a.inputMode = "numeric"; a.placeholder = "Anzahl";
+      a.value = row.anzahl ?? ""; a.oninput = () => { row.anzahl = a.value; aktualisiere(); geaendert(); };
+      const g = document.createElement("select");
+      for (const o of ["", ...GEBINDE]) { const op = document.createElement("option"); op.value = op.textContent = o; g.appendChild(op); }
+      if (row.groesse && !GEBINDE.includes(row.groesse)) { const op = document.createElement("option"); op.value = op.textContent = row.groesse; g.appendChild(op); }
+      g.value = row.groesse || ""; g.onchange = () => { row.groesse = g.value; aktualisiere(); geaendert(); };
+      const x = document.createElement("button"); x.type = "button"; x.className = "weg"; x.textContent = "×";
+      x.onclick = () => { liste.splice(i, 1); aktualisiere(); geaendert(); zeichne(); };
+      z.append(a, g, x); box.appendChild(z);
+    });
+  };
+  const plus = document.createElement("button"); plus.type = "button"; plus.className = "plus"; plus.textContent = "+ Gebinde";
+  plus.onclick = () => { liste.push({ anzahl: "", groesse: liste.length ? liste[liste.length - 1].groesse : "0.5 l Flasche" }); geaendert(); zeichne(); };
+  wrap.append(box, plus, info);
+  zeichne(); aktualisiere(true);
+  return wrap;
+}
+
+// Welche Abschnitte beim Öffnen aufgeklappt sind: neuer Sud -> Allgemein, sonst die aktuelle Phase
+function offeneAbschnitte(d) {
+  if (!aktuell.pfad) return new Set(["allgemein"]);
+  if (d.abgeschlossen || istTest(d, aktuell.pfad)) return new Set(["allgemein"]);
+  if (!d.abfuellung?.datum) return new Set(["gaerung", "abfuellung"]);
+  return new Set(["abfuellung", "verkostung"]);
+}
+
+function zeigeOffen() {
+  const d = aktuell.daten, box = $("offen");
+  const er = aktuell.pfad ? erinnerungen(d, aktuell.pfad) : [];
+  box.classList.toggle("versteckt", !er.length);
+  box.innerHTML = er.length ? `<b>${er.some(([k]) => k) ? "Noch zu erfassen" : "Stand"}</b><ul>` + er.map(([, t]) => `<li>${esc(t)}</li>`).join("") + "</ul>" : "";
+  const btn = $("btnAbschluss");
+  btn.classList.toggle("versteckt", !aktuell.pfad);
+  btn.classList.toggle("fertig", !!d.abgeschlossen);
+  btn.textContent = d.abgeschlossen ? `✓ Abgeschlossen ${dmy(d.abgeschlossen)}` : "Sud abschliessen";
+}
+
 function baueFormular() {
   const d = aktuell.daten, root = $("formular");
   root.innerHTML = "";
   $("titel").textContent = d.allgemein.sud || "Neuer Sud";
+  const offen = offeneAbschnitte(d);
   for (const s of SCHEMA) {
-    const det = document.createElement("details"); det.open = !!s.offen;
+    const det = document.createElement("details"); det.open = offen.has(s.k); det.id = "abschnitt_" + s.k;
     const sum = document.createElement("summary"); sum.textContent = s.titel; det.appendChild(sum);
     const inh = document.createElement("div"); inh.className = "inhalt"; det.appendChild(inh);
     if (s.einzeln) {
@@ -330,7 +504,7 @@ function baueFormular() {
         });
       };
       zeichne();
-      const plus = document.createElement("button"); plus.className = "plus"; plus.type = "button"; plus.textContent = "+ Zeile";
+      const plus = document.createElement("button"); plus.className = "plus"; plus.type = "button"; plus.textContent = s.plusText || "+ Zeile";
       plus.onclick = () => {
         const row = {}; for (const f of s.felder) if (f.jetzt) row[f.k] = jetztLokal();
         const letzte = d[s.k][d[s.k].length - 1];
@@ -340,12 +514,27 @@ function baueFormular() {
       inh.appendChild(plus);
     } else {
       const g = document.createElement("div"); g.className = "raster";
-      for (const f of s.felder) g.appendChild(feldElement(f, d[s.k]));
+      for (const f of s.felder) {
+        const el = feldElement(f, d[s.k]);
+        const inp = el.querySelector("input, select, textarea"); if (inp) inp.id = `feld_${s.k}_${f.k}`;
+        g.appendChild(el);
+      }
       inh.appendChild(g);
+    }
+    if (s.abschluss || s.felder?.some((f) => f.abschluss)) {
+      const h = document.createElement("p"); h.className = "hinweis"; h.innerHTML = '<span class="pf">*</span> nötig zum Abschliessen des Suds';
+      inh.appendChild(h);
     }
     root.appendChild(det);
   }
-  berechne();
+  // Haltbar bis: Vorschlag 6 Monate nach Abfüllung, wenn noch leer
+  const abDatum = $("feld_abfuellung_datum");
+  if (abDatum) abDatum.addEventListener("change", () => {
+    const ab = d.abfuellung;
+    if (ab.datum && !ab.mhd) { const t = new Date(ab.datum + "T12:00"); t.setMonth(t.getMonth() + 6);
+      ab.mhd = t.toISOString().slice(0, 10); $("feld_abfuellung_mhd").value = ab.mhd; geaendert(); }
+  });
+  berechne(); zeigeOffen();
 }
 
 function berechne() {
@@ -368,13 +557,17 @@ function geaendert() {
   d.geaendert = new Date().toISOString();
   $("titel").textContent = d.allgemein.sud || "Neuer Sud";
   localStorage.setItem(aktuell.pfad ? "bp_entwurf_" + aktuell.pfad : "bp_entwurf_neu", JSON.stringify(d));
-  berechne();
+  berechne(); zeigeOffen();
 }
 
 async function speichere() {
   const d = aktuell.daten;
   if (!d.allgemein.sud) { status("Bitte zuerst einen Sudnamen eingeben.", "fehler"); return; }
   if (!d.allgemein.datum) { status("Bitte den Brautag eingeben.", "fehler"); return; }
+  if (!aktuell.pfad && d.allgemein.test === undefined && /\btest\b/i.test(d.allgemein.sud)) {
+    d.allgemein.test = confirm("Der Name enthält „Test“. Als Testprotokoll markieren? (wird dann nicht ausgewertet)");
+    baueFormular();
+  }
   const btn = $("btnSpeichern"); btn.disabled = true; status("Speichere …", "", 0);
   try {
     let pfad = aktuell.pfad;
@@ -389,9 +582,33 @@ async function speichere() {
     const r = await gh(pfad, { method: "PUT", body: JSON.stringify(body) });
     localStorage.removeItem(aktuell.pfad ? "bp_entwurf_" + aktuell.pfad : "bp_entwurf_neu");
     aktuell.sha = r.content.sha; aktuell.pfad = pfad;
+    try { localStorage.setItem("bp_inhalt_" + pfad, JSON.stringify({ sha: r.content.sha, daten: d })); } catch {}
+    zeigeOffen();
     status("Gespeichert ✓", "ok");
-  } catch (err) { status(err.message, "fehler", 8000); }
+    return true;
+  } catch (err) { status(err.message, "fehler", 8000); return false; }
   finally { btn.disabled = false; }
+}
+
+// Abschliessen: prüft Gärung, Abfüllung und Verkostung; Testprotokolle ohne Prüfung
+async function schliesseAb() {
+  const d = aktuell.daten;
+  if (d.abgeschlossen) {
+    if (!confirm("Dieser Sud ist abgeschlossen. Wieder öffnen, um weiter zu erfassen?")) return;
+    delete d.abgeschlossen; geaendert(); await speichere(); return;
+  }
+  const fehlt = istTest(d, aktuell.pfad) ? [] : fehltFuerAbschluss(d);
+  if (fehlt.length) {
+    $("offen").classList.remove("versteckt");
+    $("offen").innerHTML = "<b>Zum Abschliessen fehlt noch</b><ul>" + fehlt.map(([, t]) => `<li>${esc(t)}</li>`).join("") + "</ul>";
+    for (const k of new Set(fehlt.map(([k]) => k))) $("abschnitt_" + k).open = true;
+    window.scrollTo(0, 0);
+    status(`Noch ${fehlt.length} Angabe(n) offen`, "fehler");
+    return;
+  }
+  if (!confirm("Sud abschliessen? Gärung, Abfüllung und Verkostung sind erfasst.")) return;
+  d.abgeschlossen = new Date().toISOString().slice(0, 10); geaendert();
+  if (!(await speichere())) { delete d.abgeschlossen; geaendert(); }
 }
 
 // ------------------------------------------------------------------ Start
@@ -423,6 +640,7 @@ window.__rnBack = () => {
 $("btnNeu").onclick = neu;
 $("btnAktualisieren").onclick = ladeListe;
 $("btnSpeichern").onclick = speichere;
+$("btnAbschluss").onclick = schliesseAb;
 ladeListe();
 window.addEventListener("online", () => { if (!$("seiteListe").classList.contains("versteckt")) ladeListe(); });
 if ("serviceWorker" in navigator && location.protocol.startsWith("http"))

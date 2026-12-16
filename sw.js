@@ -1,5 +1,5 @@
 // Offline-Cache nur für die App-Dateien. Anfragen an die GitHub-API (Protokolle) werden nie gecacht.
-const CACHE = 'brauprotokoll-v2';
+const CACHE = 'brauprotokoll-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
